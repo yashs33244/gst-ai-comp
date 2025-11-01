@@ -1,5 +1,5 @@
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from "axios"
-import Cookies from "@/node_modules/@types/js-cookie"
+import Cookies from "js-cookie"
 import type {
   AuthResponse,
   LoginCredentials,

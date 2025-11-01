@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, EmailStr
 from fastapi.responses import JSONResponse, RedirectResponse
 from app.lib.database import get_db
+from app.lib.logger import get_logger
 from app.middleware.auth import get_current_user
 from app.models.user import User
 from app.modules.auth.providers.google import (
@@ -14,6 +15,8 @@ from app.modules.auth.providers.google import (
     GoogleOAuthStateError,
 )
 from app.modules.auth.service import AuthService
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -99,11 +102,65 @@ async def google_oauth_callback(
     db: AsyncSession = Depends(get_db),
 ):
     """Handle Google OAuth callback and redirect to frontend."""
-
+    from app.lib.redis_client import get_redis
+    import json
+    import asyncio
+    
     client = _get_google_client()
     redirect_hint: str | None = None
+    redis = await get_redis()
+    
+    # Use state+code as unique identifier for this exact callback
+    callback_id = f"{state}:{code[:20]}"
+    callback_cache_key = f"oauth:google:callback:{callback_id}"
+    callback_lock_key = f"oauth:google:lock:{callback_id}"
+    
+    # Check if we already processed this exact callback
+    cached_result = await redis.get(callback_cache_key)
+    if cached_result:
+        logger.info("returning_cached_oauth_result", state=state[:16])
+        result_data = json.loads(cached_result)
+        success_url = client.build_success_redirect(
+            result_data.get("redirect_to"),
+            {
+                "access_token": result_data["access_token"],
+                "refresh_token": result_data["refresh_token"],
+                "user_id": result_data["user_id"],
+            },
+        )
+        return RedirectResponse(success_url, status_code=status.HTTP_302_FOUND)
+    
+    # Try to acquire lock (using SET NX - set if not exists)
+    lock_acquired = await redis.set(callback_lock_key, "processing", nx=True, ex=10)
+    
+    if not lock_acquired:
+        # Another request is already processing this callback
+        # Wait for it to complete and check for cached result
+        logger.info("waiting_for_concurrent_oauth_processing", state=state[:16])
+        for attempt in range(20):  # Wait up to 10 seconds (20 * 0.5s)
+            await asyncio.sleep(0.5)
+            cached_result = await redis.get(callback_cache_key)
+            if cached_result:
+                logger.info("returning_cached_oauth_result_after_wait", state=state[:16], attempt=attempt)
+                result_data = json.loads(cached_result)
+                success_url = client.build_success_redirect(
+                    result_data.get("redirect_to"),
+                    {
+                        "access_token": result_data["access_token"],
+                        "refresh_token": result_data["refresh_token"],
+                        "user_id": result_data["user_id"],
+                    },
+                )
+                return RedirectResponse(success_url, status_code=status.HTTP_302_FOUND)
+        
+        # Timeout waiting for the other request
+        logger.error("timeout_waiting_for_oauth_processing", state=state[:16])
+        redirect_url = client.build_error_redirect(redirect_hint, "OAuth processing timeout")
+        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
 
+    # We have the lock, proceed with OAuth processing
     try:
+        logger.info("processing_oauth_with_lock", state=state[:16])
         tokens, payload = await client.exchange_code(code=code, state=state)
         redirect_hint = payload.get("redirect_to") if isinstance(payload, dict) else None
         profile = await client.fetch_profile(tokens)
@@ -117,28 +174,52 @@ async def google_oauth_callback(
             avatar_url=profile.avatar_url,
             tokens=tokens,
         )
-    except GoogleOAuthStateError as exc:
-        redirect_url = client.build_error_redirect(redirect_hint, str(exc))
-        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
-    except GoogleOAuthExchangeError as exc:
-        redirect_url = client.build_error_redirect(redirect_hint, str(exc))
-        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
-    except GoogleOAuthError as exc:
-        redirect_url = client.build_error_redirect(redirect_hint, str(exc))
-        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
-    except HTTPException as exc:
-        redirect_url = client.build_error_redirect(redirect_hint, exc.detail)
-        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
-
-    success_url = client.build_success_redirect(
-        redirect_hint,
-        {
+        
+        # Cache the successful result for duplicate requests
+        result_to_cache = {
             "access_token": result["access_token"],
             "refresh_token": result["refresh_token"],
             "user_id": result["user"]["id"],
-        },
-    )
-    return RedirectResponse(success_url, status_code=status.HTTP_302_FOUND)
+            "redirect_to": redirect_hint
+        }
+        await redis.set(callback_cache_key, json.dumps(result_to_cache), ex=60)
+        logger.info("cached_oauth_result", state=state[:16])
+        
+        # Release lock
+        await redis.delete(callback_lock_key)
+        
+        success_url = client.build_success_redirect(
+            redirect_hint,
+            {
+                "access_token": result["access_token"],
+                "refresh_token": result["refresh_token"],
+                "user_id": result["user"]["id"],
+            },
+        )
+        return RedirectResponse(success_url, status_code=status.HTTP_302_FOUND)
+        
+    except GoogleOAuthStateError as exc:
+        await redis.delete(callback_lock_key)
+        redirect_url = client.build_error_redirect(redirect_hint, str(exc))
+        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
+    except GoogleOAuthExchangeError as exc:
+        await redis.delete(callback_lock_key)
+        redirect_url = client.build_error_redirect(redirect_hint, str(exc))
+        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
+    except GoogleOAuthError as exc:
+        await redis.delete(callback_lock_key)
+        redirect_url = client.build_error_redirect(redirect_hint, str(exc))
+        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
+    except HTTPException as exc:
+        await redis.delete(callback_lock_key)
+        redirect_url = client.build_error_redirect(redirect_hint, exc.detail)
+        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
+    except Exception as exc:
+        # Catch any unexpected errors and release lock
+        await redis.delete(callback_lock_key)
+        logger.error("unexpected_oauth_error", state=state[:16], error=str(exc))
+        redirect_url = client.build_error_redirect(redirect_hint, "OAuth processing failed")
+        return RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
 
 
 @router.get("/me")
@@ -165,5 +246,21 @@ async def get_profile(user: User = Depends(get_current_user)):
 @router.get("/health")
 async def health():
     """Health check endpoint."""
-    return {"status": "ok"}
+    from app.lib.redis_client import get_redis
+    
+    # Check Redis
+    redis_status = "ok"
+    try:
+        redis = await get_redis()
+        await redis.set("health:check", "ok", ex=10)
+        test_val = await redis.get("health:check")
+        if test_val != "ok":
+            redis_status = "error"
+    except Exception as e:
+        redis_status = f"error: {str(e)}"
+    
+    return {
+        "status": "ok",
+        "redis": redis_status
+    }
 

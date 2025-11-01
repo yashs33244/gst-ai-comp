@@ -138,6 +138,31 @@ class Settings(BaseSettings):
         env="CORS_ORIGINS"
     )
 
+    # GST Configuration
+    gstn_sandbox_base_url: str = Field(
+        default="https://einv-apisandbox.nic.in",
+        env="GSTN_SANDBOX_BASE_URL"
+    )
+    gstn_client_id: Optional[str] = Field(default=None, env="GSTN_CLIENT_ID")
+    gstn_client_secret: Optional[str] = Field(default=None, env="GSTN_CLIENT_SECRET")
+    gstn_username: Optional[str] = Field(default=None, env="GSTN_USERNAME")
+    gstn_password: Optional[str] = Field(default=None, env="GSTN_PASSWORD")
+    gstn_api_timeout: int = Field(default=30, env="GSTN_API_TIMEOUT")
+
+    # OCR Configuration
+    tesseract_path: Optional[str] = Field(default="/usr/bin/tesseract", env="TESSERACT_PATH")
+    ocr_confidence_threshold: int = Field(default=60, env="OCR_CONFIDENCE_THRESHOLD")
+    ocr_language: str = Field(default="eng+hin", env="OCR_LANGUAGE")
+
+    # File Upload
+    max_upload_size_mb: int = Field(default=10, env="MAX_UPLOAD_SIZE_MB")
+    allowed_image_types: list[str] = Field(
+        default=["jpg", "jpeg", "png", "pdf"],
+        env="ALLOWED_IMAGE_TYPES"
+    )
+    bulk_import_max_rows: int = Field(default=1000, env="BULK_IMPORT_MAX_ROWS")
+    upload_storage_path: str = Field(default="./uploads", env="UPLOAD_STORAGE_PATH")
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

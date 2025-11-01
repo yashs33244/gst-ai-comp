@@ -41,13 +41,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 
                 # Increment counter
                 await redis_client.incr(key)
-            
-            response = await call_next(request)
-            return response
-            
+        
         except HTTPException:
             raise
         except Exception:
-            # If Redis is down, don't block requests
-            return await call_next(request)
+            # If Redis is down, don't block requests - continue without rate limiting
+            pass
+        
+        # Always call next middleware/route handler
+        response = await call_next(request)
+        return response
 

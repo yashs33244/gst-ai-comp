@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LogOut, User, Settings, LayoutDashboard } from "lucide-react"
+import { LogOut, User, Settings, LayoutDashboard, FileText } from "lucide-react"
 import { useAuth } from "@/context/auth-context"
 import { Button } from "@/components/ui/button"
 import {
@@ -21,6 +21,7 @@ export function Header() {
 
   const navigation = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+    { name: "GST Compliance", href: "/gst/dashboard", icon: FileText },
     { name: "Profile", href: "/profile", icon: User },
     { name: "Settings", href: "/settings", icon: Settings },
   ]
@@ -83,6 +84,12 @@ export function Header() {
               <Link href="/dashboard" className="flex items-center gap-2">
                 <LayoutDashboard className="h-4 w-4" />
                 Dashboard
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className="cursor-pointer rounded-[8px] text-[15px]">
+              <Link href="/gst/dashboard" className="flex items-center gap-2">
+                <FileText className="h-4 w-4" />
+                GST Compliance
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild className="cursor-pointer rounded-[8px] text-[15px]">

@@ -70,10 +70,10 @@ class Subscription(Base):
     user = relationship("User", back_populates="subscriptions")
 
 
-class Invoice(Base):
-    """Invoice model."""
+class BillingInvoice(Base):
+    """Billing invoice model for payments/subscriptions."""
 
-    __tablename__ = "invoices"
+    __tablename__ = "billing_invoices"
 
     id = Column(String, primary_key=True, default=generate_uuid)
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

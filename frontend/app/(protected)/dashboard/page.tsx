@@ -2,7 +2,9 @@
 
 import { useAuth } from "@/context/auth-context"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { CheckCircle2, Shield, Mail, Calendar } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { CheckCircle2, Shield, Mail, Calendar, FileText, ArrowRight, Upload, CheckSquare, TrendingUp } from "lucide-react"
+import Link from "next/link"
 
 export default function DashboardPage() {
   const { user } = useAuth()
@@ -65,6 +67,62 @@ export default function DashboardPage() {
           )
         })}
       </div>
+
+      {/* GST Compliance Quick Access */}
+      <Card className="border-[var(--ios-blue)]/30 bg-gradient-to-br from-[var(--ios-blue)]/5 to-transparent shadow-lg">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="rounded-full bg-[var(--ios-blue)]/10 p-3">
+                <FileText className="h-6 w-6 text-[var(--ios-blue)]" />
+              </div>
+              <div>
+                <CardTitle className="text-[24px] font-bold">GST Compliance</CardTitle>
+                <CardDescription className="text-[15px] text-[var(--label-secondary)]">
+                  Manage invoices, reconciliation, and filing all in one place
+                </CardDescription>
+              </div>
+            </div>
+            <Link href="/gst/dashboard">
+              <Button className="bg-[var(--ios-blue)] text-white hover:bg-[var(--ios-blue)]/90">
+                Open Dashboard
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="flex items-center gap-3 rounded-[10px] bg-white/50 dark:bg-black/20 p-4">
+              <div className="rounded-full bg-[var(--ios-green)]/10 p-2">
+                <Upload className="h-5 w-5 text-[var(--ios-green)]" />
+              </div>
+              <div>
+                <p className="text-[15px] font-semibold">Upload Invoices</p>
+                <p className="text-[13px] text-[var(--label-secondary)]">Photo, CSV, or WhatsApp</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 rounded-[10px] bg-white/50 dark:bg-black/20 p-4">
+              <div className="rounded-full bg-[var(--ios-orange)]/10 p-2">
+                <CheckSquare className="h-5 w-5 text-[var(--ios-orange)]" />
+              </div>
+              <div>
+                <p className="text-[15px] font-semibold">Auto Reconciliation</p>
+                <p className="text-[13px] text-[var(--label-secondary)]">Match with GSTR-2A/2B</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 rounded-[10px] bg-white/50 dark:bg-black/20 p-4">
+              <div className="rounded-full bg-[var(--ios-purple)]/10 p-2">
+                <TrendingUp className="h-5 w-5 text-[var(--ios-purple)]" />
+              </div>
+              <div>
+                <p className="text-[15px] font-semibold">GSTR-3B Filing</p>
+                <p className="text-[13px] text-[var(--label-secondary)]">One-click export</p>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="border-[var(--separator)] shadow-sm">

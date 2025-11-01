@@ -10,6 +10,7 @@ from app.lib.metrics import metrics_endpoint, MetricsMiddleware
 from app.lib.redis_client import close_redis
 from app.modules.auth import routes as auth_routes
 from app.modules.user import routes as user_routes
+from app.modules.gst import routes as gst_routes
 from app.lib.logger import get_logger
 
 logger = get_logger(__name__)
@@ -48,6 +49,7 @@ app.middleware("http")(MetricsMiddleware(app))
 # Routes
 app.include_router(auth_routes.router, prefix="/api")
 app.include_router(user_routes.router, prefix="/api")
+app.include_router(gst_routes.router, prefix="/api")
 
 
 @app.get("/health")

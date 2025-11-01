@@ -27,6 +27,8 @@ GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 STATE_REDIS_PREFIX = "oauth:google:state:"
 STATE_TTL_SECONDS = 600
+STATE_RESULT_CACHE_PREFIX = "oauth:google:result:"
+STATE_RESULT_CACHE_TTL = 30  # Cache successful result for 30 seconds to handle duplicate callbacks
 
 
 class GoogleOAuthError(RuntimeError):
@@ -128,14 +130,36 @@ class GoogleOAuthClient:
         redis = await get_redis()
         key = f"{STATE_REDIS_PREFIX}{state}"
         await redis.set(key, json.dumps(payload), ex=STATE_TTL_SECONDS)
+        logger.info("oauth_state_stored", state=state[:16], key=key, ttl=STATE_TTL_SECONDS)
 
     async def _consume_state(self, state: str) -> Dict[str, Any]:
         redis = await get_redis()
         key = f"{STATE_REDIS_PREFIX}{state}"
+        logger.info("oauth_state_lookup", state=state[:16], key=key)
+        
+        # Check if we have a cached result from a recent successful callback
+        # This handles duplicate callback requests (common with OAuth)
+        cache_key = f"{STATE_RESULT_CACHE_PREFIX}{state}"
+        cached_result = await redis.get(cache_key)
+        if cached_result is not None:
+            logger.info("oauth_state_from_cache", state=state[:16])
+            try:
+                return json.loads(cached_result)
+            except json.JSONDecodeError:
+                pass  # Fall through to regular flow
+        
         payload = await redis.get(key)
         if payload is None:
+            logger.error("oauth_state_not_found", state=state[:16])
             raise GoogleOAuthStateError("Invalid or expired OAuth state")
+        
+        # Delete the state token (one-time use)
         await redis.delete(key)
+        
+        # Cache the result for a short time to handle duplicate callbacks
+        await redis.set(cache_key, payload, ex=STATE_RESULT_CACHE_TTL)
+        
+        logger.info("oauth_state_consumed", state=state[:16])
         try:
             return json.loads(payload)
         except json.JSONDecodeError as exc:
